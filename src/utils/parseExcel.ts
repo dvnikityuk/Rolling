@@ -1,54 +1,104 @@
+// src/utils/excelParser.ts
 import * as XLSX from 'xlsx';
+import { ForecastRow } from '../types';
+import { v4 as uuidv4 } from 'uuid';
 
-export interface ParsedRow {
-  period: string;
-  counterparty: string;
-  code: string;
-  name: string;
-  price: number;
-  qty: number;
-}
+const MONTHS_RU: Record<string, string> = {
+  'май': 'Май', 'июнь': 'Июнь', 'июль': 'Июль', 'август': 'Август',
+  'сентябрь': 'Сентябрь', 'октябрь': 'Октябрь', 'ноябрь': 'Ноябрь', 'декабрь': 'Декабрь',
+  'январь': 'Январь', 'февраль': 'Февраль', 'март': 'Март', 'апрель': 'Апрель'
+};
 
-export async function parseDelingExcel(file: File): Promise<ParsedRow[]> {
-  const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
-  const sheet = workbook.Sheets[workbook.SheetNames[0]];
-  const json = XLSX.utils.sheet_to_json(sheet, { header: 1 }) as any[][];
+export function parseDelingExcel(file: File): Promise<ForecastRow[]> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = new Uint8Array(e.target?.result as ArrayBuffer);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const sheetName = workbook.SheetNames[0]; // Берем первый лист
+        const worksheet = workbook.Sheets[sheetName];
+        
+        // Преобразуем в массив массивов, чтобы ходить по строкам
+        const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' }) as any[][];
 
-  const results: ParsedRow[] = [];
-  let currentPeriod = '2026-05';
-  
-  for (const row of json) {
-    if (!row || row.length < 5) continue;
-    
-    // Логика определения месяца
-    const firstCell = String(row[0] || '').toLowerCase();
-    if (firstCell.includes('май')) currentPeriod = '2026-05';
-    if (firstCell.includes('июнь')) currentPeriod = '2026-06';
-    if (firstCell.includes('июль')) currentPeriod = '2026-07';
+        const result: ForecastRow[] = [];
+        
+        let currentMonth = '';
+        let currentDate = '';
+        let currentCounterparty = '';
+        let currentProbability = '';
 
-    const code = String(row[4] || '').trim();
-    const name = String(row[3] || '').trim();
-    
-    // Парсинг цены (очистка от валюты)
-    const priceStr = String(row[5] || row[6] || '0').replace(/[^\d.,]/g, '').replace(',', '.');
-    const price = parseFloat(priceStr) || 0;
-    
-    // Парсинг количества
-    const qtyStr = String(row[7] || '0').replace(/[^\d.,-]/g, '').replace(',', '.');
-    const qty = parseFloat(qtyStr) || 0;
+        // Пропускаем первые строки заголовков, ищем начало данных
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          const rowStr = row.map(c => String(c).trim().toLowerCase()).join(' ');
 
-    // Фильтр: только если есть код и количество > 0
-    if (code && code !== '(пусто)' && qty !== 0) {
-      results.push({
-        period: currentPeriod,
-        counterparty: 'Deling Food', // По умолчанию из вашего файла
-        code: code,
-        name: name,
-        price: price,
-        qty: qty
-      });
-    }
-  }
-  return results;
+          // 1. Ловим Месяц (обычно отдельная строка или в ячейке A)
+          if (row[0] && typeof row[0] === 'string' && MONTHS_RU[row[0].toLowerCase()]) {
+            currentMonth = MONTHS_RU[row[0].toLowerCase()];
+          }
+          
+          // 2. Ловим Дату
+          if (row[0] && String(row[0]).includes('/')) {
+            currentDate = String(row[0]);
+          }
+
+          // 3. Ловим Контрагента
+          if (rowStr.includes('контрагент') || (row[1] && String(row[1]).includes('Food'))) {
+             // Иногда имя контрагента во второй колонке
+             currentCounterparty = row[1] ? String(row[1]).trim() : currentCounterparty;
+          }
+
+          // 4. Ловим Вероятность (часто идет в заголовках блока 20%, 80%)
+          if (row[8] && String(row[8]).includes('%')) {
+             currentProbability = String(row[8]).trim();
+          }
+
+          // 5. Пропускаем строку заголовков таблицы
+          if (rowStr.includes('период') && rowStr.includes('тмц')) continue;
+
+          // 6. Если есть Код и ТМЦ - значит это строка данных
+          // Код обычно в колонке 4 (E), ТМЦ в 3 (D)
+          const code = row[4] ? String(row[4]).trim() : '';
+          const tmz = row[3] ? String(row[3]).trim() : '';
+
+          if (code && code !== '(пусто)' && tmz) {
+             // Парсим числа, убирая мусор (€, пробелы)
+             const parseNum = (val: any) => {
+               if (!val) return 0;
+               const s = String(val).replace(/[^0-9.,-]/g, '').replace(',', '.');
+               return parseFloat(s) || 0;
+             };
+
+             // Ищем вероятность в строке товара (иногда она там), иначе берем из заголовка блока
+             let prob = currentProbability;
+             if (row[9] && String(row[9]).includes('%')) {
+               prob = String(row[9]).trim();
+             }
+
+             result.push({
+               id: uuidv4(),
+               monthLabel: currentMonth,
+               dateStr: currentDate,
+               counterparty: currentCounterparty,
+               classType: String(row[2] || ''),
+               tmz: tmz,
+               code: code,
+               pricePer1k: parseNum(row[5]),
+               priceEur: parseNum(row[6]),
+               quantity: parseNum(row[7]),
+               revenue: parseNum(row[8]), // В файле это часто формула или пусто, считаем сами
+               probability: prob,
+               isNew: false
+             });
+          }
+        }
+        resolve(result);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  });
 }
