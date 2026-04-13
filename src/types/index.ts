@@ -1,18 +1,33 @@
-export type UserRole = 'admin' | 'manager';
-export type ForecastStatus = 'draft' | 'submitted' | 'approved';
-
-export interface User {
+export interface Product {
   id: string;
-  email: string;
   name: string;
-  role: UserRole;
-  createdAt: Date;
+  code: string;
+  type: string;
+  class: string;
+  price: number;
 }
 
-export interface Product { id: string; code: string; name: string; class: string; price: number; }
-export interface Counterparty { id: string; name: string; managerId: string; region: string; }
+export interface Counterparty {
+  id: string;
+  name: string;
+  managerId: string;
+  managerName: string;
+  region: string;
+}
 
 export interface ForecastItem {
-  id: string; month: string; managerId: string; counterpartyId: string; productId: string;
-  quantity: number; price: number; revenue: number; status: ForecastStatus;
+  id: string;
+  date: string;
+  productId: string;
+  productName: string;
+  productCode: string;
+  counterpartyId: string;
+  counterpartyName: string;
+  managerId: string;
+  managerName: string;
+  quantity: number;
+  price: number;
+  revenue: number;
+  status: 'draft' | 'confirmed';
+  createdAt: string;
 }
