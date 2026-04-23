@@ -1,8 +1,36 @@
+```
+# Dependencies
 node_modules/
+
+# Build artifacts
 dist/
+build/
+target/
+
+# Logs and temp files
+*.log
+*.tmp
+
+# Environment variables
 .env
 .env.local
-.env.*.local
-*.tsbuildinfo
-.vite/
-.DS_Store
+*.env.*
+
+# Editors
+.vscode/
+.idea/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Coverage reports
+coverage/
+htmlcov/
+.coverage
+
+# Local configuration
+*.local
+```
