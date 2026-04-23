@@ -401,4 +401,40 @@ export default function ForecastPage() {
                             </td>
                           </tr>
 
-                          {/* Строки товаров */
+                          {/* Строки товаров */}
+                          {items.map(item => (
+                            <tr key={item.id} className="hover:bg-gray-50">
+                              <td className="px-4 py-2"></td>
+                              <td className="px-4 py-2">
+                                <div className="font-medium text-gray-900">{item.productName}</div>
+                                <div className="text-xs text-gray-500">Код: {item.productCode}</div>
+                              </td>
+                              <td className="px-4 py-2 text-right text-gray-600">
+                                {formatCurrency(item.price)}
+                              </td>
+                              <td className="px-4 py-2">
+                                <input
+                                  type="text"
+                                  value={item.quantity.toString().replace('.', ',')}
+                                  onChange={(e) => handleUpdate(item.id, 'quantity', e.target.value)}
+                                  className="w-24 px-2 py-1 border border-gray-300 rounded text-right focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                />
+                              </td>
+                              <td className="px-4 py-2 text-right font-medium text-gray-900">
+                                {formatCurrency(item.revenue)}
+                              </td>
+                            </tr>
+                          ))}
+                        </React.Fragment>
+                      ))}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
